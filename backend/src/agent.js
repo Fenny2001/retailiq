@@ -1,7 +1,9 @@
 // RetailIQ AI assistant: tool-calling agent over the analytics engine.
-// The LLM (when LLM_API_KEY is set) only plans tool calls and explains
-// results; every number comes from tool execution. Without a key, a
-// deterministic planner + templated synthesis answers the same questions.
+// Tools always execute first and every number comes from tool execution.
+// When GEMINI_API_KEY is set, Google Gemini (free tier) explains the tool
+// results in plain language; it never invents metrics. An OpenAI-compatible
+// LLM (LLM_API_KEY) is a secondary option. Without any key — or if the LLM
+// call fails — a deterministic planner + templated synthesis answers.
 import {
   overview, analytics, forecast, recommendations, anomalies, productStats, publicProduct,
 } from "./analytics.js";
@@ -141,6 +143,47 @@ const SUGGESTIONS = [
   "Any unusual sales activity?",
 ];
 
+async function runGemini(message, results) {
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const prompt = [
+    "You are RetailIQ's assistant for an independent convenience/grocery store owner.",
+    "Answer the user's question using ONLY the tool results below. Every number in your answer must come from those results — never invent, estimate, or round-trip figures that are not present.",
+    "Label any recommendation as a suggestion. Be concise and plain-spoken; use short bullet lines when listing products.",
+    "The underlying data is a simulated demo dataset; mention that only if the user asks about data sources.",
+    "",
+    `User question: ${message}`,
+    "",
+    "Tool results (JSON):",
+    JSON.stringify(results).slice(0, 12000),
+  ].join("\n");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": process.env.GEMINI_API_KEY,
+        },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) throw new Error(`Gemini request failed: ${res.status}`);
+    const json = await res.json();
+    const text = json.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text || "")
+      .join("")
+      .trim();
+    if (!text) throw new Error("Empty Gemini response");
+    return text;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function runLlm(message, tools, execute) {
   const base = (process.env.LLM_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
   const model = process.env.LLM_MODEL || "gpt-4o-mini";
@@ -193,6 +236,24 @@ export async function runAgent(message, data, source) {
     return result;
   };
 
+  // Gemini (free tier) takes precedence: deterministic tools run first so
+  // every number is grounded, then Gemini explains the tool results.
+  if (process.env.GEMINI_API_KEY) {
+    for (const [name, args] of planDeterministic(message)) execute(name, args);
+    try {
+      const answer = await runGemini(message, results);
+      return { answer, toolsUsed, dataSource: source, mode: "gemini", suggestions: SUGGESTIONS };
+    } catch (err) {
+      console.error("Gemini agent failed, using deterministic fallback:", err.message);
+      return {
+        answer: synthesize(message, results),
+        toolsUsed,
+        dataSource: source,
+        mode: "agent-fallback",
+        suggestions: SUGGESTIONS,
+      };
+    }
+  }
   if (process.env.LLM_API_KEY) {
     try {
       const answer = await runLlm(message, tools, execute);

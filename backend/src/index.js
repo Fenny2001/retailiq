@@ -35,9 +35,11 @@ app.get("/api/health", (req, res) => {
     status: "ok",
     service: "retailiq-api",
     database: usingDatabase() ? "configured (Neon Postgres)" : "not configured — serving simulated in-memory data",
-    agent: process.env.LLM_API_KEY
-      ? `LLM tool-calling enabled (${process.env.LLM_MODEL || "gpt-4o-mini"})`
-      : "deterministic agent fallback (set LLM_API_KEY to enable LLM tool-calling)",
+    agent: process.env.GEMINI_API_KEY
+      ? `Gemini tool-grounded assistant enabled (${process.env.GEMINI_MODEL || "gemini-2.5-flash"})`
+      : process.env.LLM_API_KEY
+        ? `LLM tool-calling enabled (${process.env.LLM_MODEL || "gpt-4o-mini"})`
+        : "deterministic agent fallback (set GEMINI_API_KEY to enable Gemini assistant)",
     timestamp: new Date().toISOString(),
   });
 });

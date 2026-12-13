@@ -36,7 +36,7 @@ The owner opens RetailIQ and sees:
 - **Demand forecast** — 7/14/30 days per product with ~80% prediction intervals and backtest accuracy
 - **Reorder recommendations** — enter a budget (default $500); get a prioritized order list with quantities, cost, expected profit, and a plain-English reason per item, capped to the budget
 - **Unusual sales activity** — spike/drop alerts vs the prior 28 days
-- **AI assistant** — ask *"What should I reorder today with a budget of $500?"* A tool-calling agent runs the analytics/forecasting tools and explains the results. Numbers come only from tool execution; the LLM (optional) never invents metrics. Recommendations are labelled suggestions.
+- **AI assistant** — ask *"What should I reorder today with a budget of $500?"* A tool-calling agent runs the analytics/forecasting tools and explains the results. Numbers come only from tool execution; Google Gemini (free tier, when `GEMINI_API_KEY` is set) explains those grounded results and never invents metrics. Recommendations are labelled suggestions.
 
 ## Architecture
 
@@ -45,7 +45,7 @@ React + Vite frontend (Netlify)
         │  VITE_API_URL
         ▼
 Node + Express API (Render) ── analytics / forecasting / inventory / anomaly engine
-        │                      └─ AI assistant (tool calling; optional LLM, deterministic fallback)
+        │                      └─ AI assistant (tool calling; Google Gemini explains results, deterministic fallback)
         ▼
 Neon Postgres (suppliers, products, inventory, daily_sales, users)
         └─ in-memory simulated dataset fallback when DATABASE_URL is unset/unreachable
@@ -55,7 +55,7 @@ Neon Postgres (suppliers, products, inventory, daily_sales, users)
 - **Auth:** real accounts against the API — scrypt password hashing (Node `crypto`), HMAC-signed 7-day tokens, `users` table in Neon (in-memory fallback without `DATABASE_URL`). Set `AUTH_SECRET` in production. **Demo account (seeded, clearly a demo): `demo@retailiq.app` / `demo1234`** — also available as a one-click button on the login page.
 - **Backend:** Express API; pure analytics functions shared by endpoints and agent tools.
 - **Database:** Neon Postgres; tables auto-created and auto-seeded (idempotent) on first boot when `DATABASE_URL` is set.
-- **AI assistant:** tool registry (`get_overview`, `get_stockout_risks`, `get_slow_movers`, `get_top_products`, `forecast_demand`, `recommend_reorder`, `detect_anomalies`). With `LLM_API_KEY` set, an OpenAI-compatible LLM plans tool calls and explains results; without it, a deterministic planner + templated synthesis answers the same questions. No key is required to run the demo.
+- **AI assistant:** tool registry (`get_overview`, `get_stockout_risks`, `get_slow_movers`, `get_top_products`, `forecast_demand`, `recommend_reorder`, `detect_anomalies`). With `GEMINI_API_KEY` set, tools execute first and **Google Gemini** (`GEMINI_MODEL`, default `gemini-2.5-flash`, free tier) synthesizes a plain-English answer grounded only in the tool results (response `mode: "gemini"`); on any Gemini error it falls back to the deterministic answer. An OpenAI-compatible LLM (`LLM_API_KEY`) is a secondary option. Without any key, a deterministic planner + templated synthesis answers the same questions. No key is required to run the demo.
 
 ### API
 
@@ -87,7 +87,7 @@ Roadmap to real data: ingest M5/UCI for forecasting benchmarks → CSV upload on
 - **Demand forecasting:** blend of weekday seasonal profile (8 weeks), seasonal-naive, 28-day level, and a damped linear trend (56 days). Prediction interval ≈ ±1.28 × recent demand stddev, widening with horizon (~80% interval). Chosen over heavier models for the MVP because it is explainable, fast, and honestly benchmarked; LightGBM/XGBoost with time-series cross-validation is the planned upgrade once real data is ingested.
 - **Inventory optimization:** reorder point = avg daily demand × lead time + safety stock, where safety stock = 1.65 × demand stddev × √lead time (~95% service level). Days of cover and stockout-risk classification (critical / at-risk / healthy / slow / dead-stock). EOQ shown with documented assumptions ($25 ordering cost, 25%/yr holding cost). Reorder target = forecast demand over (lead time + 7 days) + safety stock; items prioritized by urgency then profit per dollar; quantities capped so total cost never exceeds the budget.
 - **Anomaly detection:** z-score of daily units vs the prior 28 days (|z| ≥ 3 flagged as spike/drop). These are investigation alerts, not fraud accusations.
-- **AI assistant:** tool calling over the above; budget parsed from the question; answers synthesized only from tool outputs.
+- **AI assistant:** tool calling over the above; budget parsed from the question; answers synthesized only from tool outputs — by Google Gemini when configured, otherwise deterministic templates.
 
 ## Evaluation (measured, simulated data)
 
@@ -114,12 +114,12 @@ cd frontend && npm install
 VITE_API_URL=http://localhost:4000 npm run dev # http://localhost:5173
 ```
 
-Optional: set `DATABASE_URL` (Neon) for Postgres persistence — tables auto-create and auto-seed on first boot. Set `LLM_API_KEY` (+ optional `LLM_MODEL`, `LLM_BASE_URL`) for LLM tool-calling mode. See `.env.example` files. Never commit a real `.env`.
+Optional: set `DATABASE_URL` (Neon) for Postgres persistence — tables auto-create and auto-seed on first boot. Set `GEMINI_API_KEY` (free from Google AI Studio; optional `GEMINI_MODEL`) for the Gemini assistant, or `LLM_API_KEY` for an OpenAI-compatible alternative. See `.env.example` files. Never commit a real `.env`.
 
 ## Deployment (free tier)
 
 1. **Neon:** create a free Postgres project; copy the pooled connection string.
-2. **Render:** new free Web Service from this repo (`render.yaml`: service `retailiq-api`, root `backend`, health `/api/health`); set `DATABASE_URL` and `AUTH_SECRET`; optionally set `LLM_API_KEY`. First boot seeds the simulated dataset.
+2. **Render:** new free Web Service from this repo (`render.yaml`: service `retailiq-api`, root `backend`, health `/api/health`); set `DATABASE_URL` and `AUTH_SECRET`; optionally set `GEMINI_API_KEY` for the Gemini assistant. First boot seeds the simulated dataset.
 3. **Netlify:** import this repo (`netlify.toml`: base `frontend`); set `VITE_API_URL` to the Render URL; deploy.
 4. Verify `/api/health`, `/api/overview` (`dataSource: neon-postgres`), and the frontend "Live API data" badge.
 

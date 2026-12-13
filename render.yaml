@@ -15,8 +15,14 @@ services:
       # Until set, the API serves the bundled simulated dataset in memory.
       - key: DATABASE_URL
         sync: false
-      # Optional: enables LLM tool-calling for the AI assistant.
-      # Without it, the deterministic agent fallback answers fully.
+      # Optional: Google Gemini (free tier) explains tool results in the
+      # AI assistant. Takes precedence over LLM_API_KEY. Without it, the
+      # deterministic agent fallback answers fully.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: "gemini-2.5-flash"
+      # Optional secondary: OpenAI-compatible LLM tool-calling.
       - key: LLM_API_KEY
         sync: false
       - key: LLM_MODEL
