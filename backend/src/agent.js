@@ -144,7 +144,7 @@ const SUGGESTIONS = [
 ];
 
 async function runGemini(message, results) {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
   const prompt = [
     "You are RetailIQ's assistant for an independent convenience/grocery store owner.",
     "Answer the user's question using ONLY the tool results below. Every number in your answer must come from those results — never invent, estimate, or round-trip figures that are not present.",

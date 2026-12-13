@@ -36,7 +36,7 @@ app.get("/api/health", (req, res) => {
     service: "retailiq-api",
     database: usingDatabase() ? "configured (Neon Postgres)" : "not configured — serving simulated in-memory data",
     agent: process.env.GEMINI_API_KEY
-      ? `Gemini tool-grounded assistant enabled (${process.env.GEMINI_MODEL || "gemini-2.5-flash"})`
+      ? `Gemini tool-grounded assistant enabled (${process.env.GEMINI_MODEL || "gemini-flash-lite-latest"})`
       : process.env.LLM_API_KEY
         ? `LLM tool-calling enabled (${process.env.LLM_MODEL || "gpt-4o-mini"})`
         : "deterministic agent fallback (set GEMINI_API_KEY to enable Gemini assistant)",
