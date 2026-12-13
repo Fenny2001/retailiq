@@ -6,8 +6,8 @@ A full-stack retail intelligence MVP built by **Mihir Sanjeevan Peddi** (UMass B
 
 ## Live demo
 
-- Frontend (Netlify): `<!-- TODO: add Netlify URL after deployment -->`
-- Backend API (Render): `<!-- TODO: add Render URL after deployment -->` (health: `/api/health`)
+- Frontend (Netlify): https://retailiq-ufzv.netlify.app/
+- Backend API (Render): https://retailiq-api-wme4.onrender.com/ (health: `/api/health`)
 - Database: Neon Postgres
 
 > **Simulated data notice:** Every figure in this demo comes from a deterministic **synthetic simulation** of one small store (42 SKUs, 180 days of daily sales, current stock, costs, suppliers, lead times), generated in code with a fixed seed. It is **not** real store data and **not** observed inventory. See [Dataset & limitations](#dataset--limitations).
