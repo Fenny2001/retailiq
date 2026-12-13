@@ -7,6 +7,7 @@ import {
   productStats, publicProduct, evaluate,
 } from "./analytics.js";
 import { runAgent } from "./agent.js";
+import { signup, login, me, ensureDemoUser } from "./auth.js";
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -24,6 +25,7 @@ app.get("/", (req, res) => {
       "/api/health", "/api/overview", "/api/products", "/api/analytics",
       "/api/forecast?days=7|14|30", "/api/recommendations?budget=500",
       "/api/anomalies", "/api/evaluation", "POST /api/agent/chat",
+      "POST /api/auth/signup", "POST /api/auth/login", "GET /api/auth/me",
     ],
   });
 });
@@ -65,6 +67,36 @@ app.get("/api/recommendations", (req, res) => {
 app.get("/api/anomalies", (req, res) => withData(res, (d) => ({ anomalies: anomalies(d) })));
 app.get("/api/evaluation", (req, res) => withData(res, (d) => ({ evaluation: evaluate(d) })));
 
+app.post("/api/auth/signup", async (req, res) => {
+  try {
+    const r = await signup(req.body || {});
+    if (r.error) return res.status(r.status).json({ error: r.error });
+    res.status(r.status).json({ user: r.user, token: r.token });
+  } catch (err) {
+    if (err.code === "23505") return res.status(409).json({ error: "An account with this email already exists. Try logging in." });
+    console.error("Signup failed:", err.message);
+    res.status(500).json({ error: "Could not create your account. Please try again." });
+  }
+});
+
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const r = await login(req.body || {});
+    if (r.error) return res.status(r.status).json({ error: r.error });
+    res.json({ user: r.user, token: r.token });
+  } catch (err) {
+    console.error("Login failed:", err.message);
+    res.status(500).json({ error: "Could not log you in. Please try again." });
+  }
+});
+
+app.get("/api/auth/me", async (req, res) => {
+  const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const r = await me(token);
+  if (r.error) return res.status(r.status).json({ error: r.error });
+  res.json({ user: r.user });
+});
+
 app.post("/api/agent/chat", async (req, res) => {
   const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
   if (!message) return res.status(400).json({ error: "Field 'message' is required and must be a non-empty string." });
@@ -83,6 +115,8 @@ app.use((req, res) => res.status(404).json({ error: "Not found", path: req.path 
 
 ensureDatabaseSeeded()
   .then((r) => console.log("Database seed check:", JSON.stringify(r)))
+  .then(() => ensureDemoUser())
+  .then((r) => console.log("Demo user check:", JSON.stringify(r)))
   .catch((err) => {
     let target = "unparseable DATABASE_URL";
     try {

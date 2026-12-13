@@ -47,11 +47,12 @@ React + Vite frontend (Netlify)
 Node + Express API (Render) ── analytics / forecasting / inventory / anomaly engine
         │                      └─ AI assistant (tool calling; optional LLM, deterministic fallback)
         ▼
-Neon Postgres (suppliers, products, inventory, daily_sales)
+Neon Postgres (suppliers, products, inventory, daily_sales, users)
         └─ in-memory simulated dataset fallback when DATABASE_URL is unset/unreachable
 ```
 
-- **Frontend:** React, Vite, Recharts. Works offline against a bundled demo snapshot if the API is unreachable (badged "Offline demo snapshot").
+- **Frontend:** React, Vite, Recharts. Light, friendly retail-product design (warm cream, deep teal/coral, Sora + Inter) with an animated marketing landing page (morning-briefing mock, animated stock bars, counters, marquee, scroll-reveal), login/sign-up pages, and the owner dashboard behind auth. Works offline against a bundled demo snapshot if the API is unreachable (badged "Offline demo snapshot").
+- **Auth:** real accounts against the API — scrypt password hashing (Node `crypto`), HMAC-signed 7-day tokens, `users` table in Neon (in-memory fallback without `DATABASE_URL`). Set `AUTH_SECRET` in production. **Demo account (seeded, clearly a demo): `demo@retailiq.app` / `demo1234`** — also available as a one-click button on the login page.
 - **Backend:** Express API; pure analytics functions shared by endpoints and agent tools.
 - **Database:** Neon Postgres; tables auto-created and auto-seeded (idempotent) on first boot when `DATABASE_URL` is set.
 - **AI assistant:** tool registry (`get_overview`, `get_stockout_risks`, `get_slow_movers`, `get_top_products`, `forecast_demand`, `recommend_reorder`, `detect_anomalies`). With `LLM_API_KEY` set, an OpenAI-compatible LLM plans tool calls and explains results; without it, a deterministic planner + templated synthesis answers the same questions. No key is required to run the demo.
@@ -69,6 +70,9 @@ Neon Postgres (suppliers, products, inventory, daily_sales)
 | `GET /api/anomalies` | Sales spike/drop alerts (z-score vs prior 28 days) |
 | `GET /api/evaluation` | Forecast backtest vs seasonal-naive baseline |
 | `POST /api/agent/chat` | `{ "message": "..." }` → grounded answer + agent steps |
+| `POST /api/auth/signup` | `{ name, email, password, storeName? }` → user + token (409 if email exists) |
+| `POST /api/auth/login` | `{ email, password }` → user + token (401 on wrong credentials) |
+| `GET /api/auth/me` | `Authorization: Bearer <token>` → current user |
 
 ## Dataset & limitations
 
@@ -115,7 +119,7 @@ Optional: set `DATABASE_URL` (Neon) for Postgres persistence — tables auto-cre
 ## Deployment (free tier)
 
 1. **Neon:** create a free Postgres project; copy the pooled connection string.
-2. **Render:** new free Web Service from this repo (`render.yaml`: service `retailiq-api`, root `backend`, health `/api/health`); set `DATABASE_URL`; optionally set `LLM_API_KEY`. First boot seeds the simulated dataset.
+2. **Render:** new free Web Service from this repo (`render.yaml`: service `retailiq-api`, root `backend`, health `/api/health`); set `DATABASE_URL` and `AUTH_SECRET`; optionally set `LLM_API_KEY`. First boot seeds the simulated dataset.
 3. **Netlify:** import this repo (`netlify.toml`: base `frontend`); set `VITE_API_URL` to the Render URL; deploy.
 4. Verify `/api/health`, `/api/overview` (`dataSource: neon-postgres`), and the frontend "Live API data" badge.
 
@@ -140,7 +144,7 @@ Validation plan: interview 5–10 independent store owners (how they decide orde
 8. **Week 11 — Testing/deployment:** automated tests, Docker, monitoring
 9. **Week 12 — Validation:** store-owner pilot, usability feedback, measured impact
 
-**MVP status:** this repo is a working vertical slice of phases 2–7 on simulated data (dashboard, forecasting + backtest, inventory recommendations, anomaly alerts, tool-calling assistant, deployed-stack config). Real-data ingestion, CSV upload, auth/multi-tenancy, and customer validation are next — in that order of honesty.
+**MVP status:** this repo is a working vertical slice of phases 2–7 on simulated data (dashboard, forecasting + backtest, inventory recommendations, anomaly alerts, tool-calling assistant, deployed-stack config). Real-data ingestion, CSV upload, multi-tenancy, and customer validation are next (basic auth + landing page added Dec 2026) — in that order of honesty.
 
 ## Project structure
 
@@ -149,7 +153,7 @@ retailiq/
 ├── frontend/          React + Vite + Recharts (Netlify)
 │   └── src/           App.jsx, styles.css, fallback.json (offline demo snapshot)
 ├── backend/           Express API (Render)
-│   ├── src/           index.js, analytics.js, agent.js, db.js, sampleData.js
+│   ├── src/           index.js, analytics.js, agent.js, auth.js, db.js, sampleData.js
 │   └── scripts/       seed.js (manual seed; auto-seed is default)
 ├── db/schema.sql      Neon Postgres schema
 ├── netlify.toml

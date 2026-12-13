@@ -23,3 +23,6 @@ services:
         value: "gpt-4o-mini"
       - key: LLM_BASE_URL
         value: "https://api.openai.com/v1"
+      # Secret for signing auth tokens. Set in the Render dashboard.
+      - key: AUTH_SECRET
+        sync: false

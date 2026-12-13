@@ -44,7 +44,74 @@ CREATE TABLE IF NOT EXISTS daily_sales (
 );
 CREATE INDEX IF NOT EXISTS idx_daily_sales_date ON daily_sales (sale_date);
 CREATE INDEX IF NOT EXISTS idx_daily_sales_product ON daily_sales (product_id);
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  email VARCHAR(200) UNIQUE NOT NULL,
+  store_name VARCHAR(160),
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
+
+// ---- Users (auth) -------------------------------------------------------
+// Neon when DATABASE_URL is set; in-memory map otherwise (demo/sample mode,
+// resets on restart). Passwords are only ever stored as scrypt hashes.
+const memoryUsers = new Map();
+let memoryUserSeq = 1;
+
+export async function findUserByEmail(email) {
+  if (!pool) return memoryUsers.get(email) || null;
+  try {
+    await pool.query(`CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY, name VARCHAR(120) NOT NULL,
+      email VARCHAR(200) UNIQUE NOT NULL, store_name VARCHAR(160),
+      password_hash TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+    const { rows } = await pool.query(
+      "SELECT id, name, email, store_name, password_hash FROM users WHERE email = $1", [email]);
+    return rows[0] || null;
+  } catch (err) {
+    console.error("findUserByEmail failed, using in-memory users:", err.message);
+    return memoryUsers.get(email) || null;
+  }
+}
+
+export async function findUserById(id) {
+  if (!pool) return [...memoryUsers.values()].find((u) => u.id === id) || null;
+  try {
+    const { rows } = await pool.query(
+      "SELECT id, name, email, store_name, password_hash FROM users WHERE id = $1", [id]);
+    return rows[0] || null;
+  } catch (err) {
+    console.error("findUserById failed, using in-memory users:", err.message);
+    return [...memoryUsers.values()].find((u) => u.id === id) || null;
+  }
+}
+
+export async function createUser({ name, email, store_name, password_hash }) {
+  if (!pool) {
+    const user = { id: memoryUserSeq++, name, email, store_name, password_hash };
+    memoryUsers.set(email, user);
+    return user;
+  }
+  try {
+    await pool.query(`CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY, name VARCHAR(120) NOT NULL,
+      email VARCHAR(200) UNIQUE NOT NULL, store_name VARCHAR(160),
+      password_hash TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+    const { rows } = await pool.query(
+      `INSERT INTO users (name, email, store_name, password_hash)
+       VALUES ($1,$2,$3,$4) RETURNING id, name, email, store_name, password_hash`,
+      [name, email, store_name, password_hash]);
+    return rows[0];
+  } catch (err) {
+    if (err.code === "23505") throw err; // unique violation -> caller maps to 409 path
+    console.error("createUser failed, using in-memory users:", err.message);
+    const user = { id: memoryUserSeq++, name, email, store_name, password_hash };
+    memoryUsers.set(email, user);
+    return user;
+  }
+}
 
 /** Idempotent first-boot seed of the SIMULATED dataset. Existing data untouched. */
 export async function ensureDatabaseSeeded() {

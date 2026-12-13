@@ -40,3 +40,12 @@ CREATE TABLE IF NOT EXISTS daily_sales (
 
 CREATE INDEX IF NOT EXISTS idx_daily_sales_date    ON daily_sales (sale_date);
 CREATE INDEX IF NOT EXISTS idx_daily_sales_product ON daily_sales (product_id);
+
+CREATE TABLE IF NOT EXISTS users (
+    id            SERIAL PRIMARY KEY,
+    name          VARCHAR(120) NOT NULL,
+    email         VARCHAR(200) UNIQUE NOT NULL,
+    store_name    VARCHAR(160),
+    password_hash TEXT NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
